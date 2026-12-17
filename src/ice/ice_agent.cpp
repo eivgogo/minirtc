@@ -157,7 +157,8 @@ int IceAgent::CreateIceAgent(nice_cb_state_changed_t on_state_changed,
   if (!direct_policy_.enabled() && !ice_config_.Fresh()) return -1;
   if (direct_policy_.enabled() &&
       (!IsDirectAddressPair(direct_policy_.local_address,
-                            direct_policy_.remote_address) ||
+                            direct_policy_.remote_address,
+                            direct_policy_.loopback_relay) ||
        use_reliable_ice_ || turn_mode_ != MiniRtcTurnMode::MiniRtcTurnDisabled ||
        !enable_srtp_))
     return -1;
@@ -167,7 +168,10 @@ int IceAgent::CreateIceAgent(nice_cb_state_changed_t on_state_changed,
   }
 
   std::optional<UdpPortRange> host_udp_ports;
-  if (direct_policy_.enabled() && !controlling_) {
+  if (direct_policy_.enabled() && direct_policy_.local_udp_port) {
+    host_udp_ports = UdpPortRange{direct_policy_.local_udp_port,
+                                  direct_policy_.local_udp_port};
+  } else if (direct_policy_.enabled() && !controlling_) {
     if (const char* value = std::getenv("MINIRTC_DIRECT_UDP_PORT_RANGE")) {
       host_udp_ports = ParseUdpPortRange(value);
       if (!host_udp_ports) {
@@ -309,7 +313,8 @@ int IceAgent::CreateIceAgent(nice_cb_state_changed_t on_state_changed,
       const bool supports_policy =
           g_object_class_find_property(G_OBJECT_GET_CLASS(agent),
                                        "direct-peer-address") != nullptr &&
-          (ParseDirectAddress(direct_policy_.local_address)->is_v4() ||
+          (ParseDirectAddress(direct_policy_.local_address, true,
+                              direct_policy_.loopback_relay)->is_v4() ||
            g_object_class_find_property(G_OBJECT_GET_CLASS(agent),
                                         "direct-peer-ipv6") != nullptr);
       NiceAddress local{};

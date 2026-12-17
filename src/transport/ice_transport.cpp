@@ -1140,7 +1140,8 @@ int IceTransport::SendOffer() {
   AppendAudioDataSrtpCapability();
   if (direct_policy_.enabled() &&
       !PrepareDirectSdp(local_sdp_, direct_policy_.local_address,
-                        DirectCandidateOrigin::Local)) {
+                        DirectCandidateOrigin::Local, nullptr, nullptr,
+                        direct_policy_.loopback_relay)) {
     if (direct_error_) direct_error_(MiniRtcDirectNetworkPolicyFailed);
     return -1;
   }
@@ -1169,7 +1170,8 @@ int IceTransport::SendAnswer() {
   AppendAudioDataSrtpCapability();
   if (direct_policy_.enabled() &&
       !PrepareDirectSdp(local_sdp_, direct_policy_.local_address,
-                        DirectCandidateOrigin::Local)) {
+                        DirectCandidateOrigin::Local, nullptr, nullptr,
+                        direct_policy_.loopback_relay)) {
     if (direct_error_) direct_error_(MiniRtcDirectNetworkPolicyFailed);
     return -1;
   }

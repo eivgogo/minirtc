@@ -19,7 +19,8 @@ namespace minirtc {
 // Numeric unicast addresses only. A link-local endpoint needs a local zone;
 // ICE candidate text omits it because interface indices are host-specific.
 inline std::optional<asio::ip::address> ParseDirectAddress(
-    std::string_view text, bool require_scope = true) {
+    std::string_view text, bool require_scope = true,
+    bool allow_loopback = false) {
   if (text.empty() || text.size() > 128 ||
       text.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLM"
                              "NOPQRSTUVWXYZ:._-%") != std::string_view::npos)
@@ -32,14 +33,14 @@ inline std::optional<asio::ip::address> ParseDirectAddress(
   if (address.is_v4()) {
     const auto first = address.to_v4().to_bytes()[0];
     if (percent != std::string_view::npos || address.to_string() != host ||
-        !first || first == 127 || first >= 224)
+        !first || (!allow_loopback && first == 127) || first >= 224)
       return std::nullopt;
     return address;
   }
   auto v6 = address.to_v6();
   const auto bytes = v6.to_bytes();
-  if (v6.is_unspecified() || v6.is_loopback() || v6.is_multicast() ||
-      v6.is_v4_mapped() ||
+  if (v6.is_unspecified() || (!allow_loopback && v6.is_loopback()) ||
+      v6.is_multicast() || v6.is_v4_mapped() ||
       std::all_of(bytes.begin(), bytes.begin() + 12,
                   [](auto b) { return b == 0; }))
     return std::nullopt;
@@ -79,8 +80,10 @@ inline std::string DirectAddressString(asio::ip::address address) {
 }
 
 inline bool IsDirectAddressPair(std::string_view local,
-                                std::string_view remote) {
-  const auto a = ParseDirectAddress(local), b = ParseDirectAddress(remote);
+                                std::string_view remote,
+                                bool allow_loopback = false) {
+  const auto a = ParseDirectAddress(local, true, allow_loopback),
+             b = ParseDirectAddress(remote, true, allow_loopback);
   if (!a || !b || a->is_v4() != b->is_v4()) return false;
   if (a->is_v4()) return true;
   return a->to_v6().is_link_local() == b->to_v6().is_link_local() &&

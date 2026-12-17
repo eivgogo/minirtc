@@ -24,6 +24,11 @@ struct DirectIcePolicy {
   IcePolicy mode = IcePolicy::ManagedServers;
   std::string local_address;
   std::string remote_address;
+  // CrossDesk's embedded Tailscale (tsnet) transport bridges MiniRTC's UDP
+  // through a loopback relay. Both pinned addresses are then 127.0.0.1 and
+  // the local UDP socket must bind the virtual port chosen by the bridge.
+  bool loopback_relay = false;
+  uint16_t local_udp_port = 0;
   bool enabled() const { return mode == IcePolicy::HostOnly; }
 };
 
@@ -31,7 +36,7 @@ enum class DirectCandidateOrigin { Local, Remote };
 
 inline std::optional<std::string> NormalizeDirectCandidate(
     std::string candidate, const std::string& address,
-    DirectCandidateOrigin origin) {
+    DirectCandidateOrigin origin, bool allow_loopback = false) {
   if (candidate.empty() || candidate.size() > 2048) return std::nullopt;
   if (candidate.size() >= 2 &&
       candidate.compare(candidate.size() - 2, 2, "\r\n") == 0)
@@ -51,8 +56,8 @@ inline std::optional<std::string> NormalizeDirectCandidate(
       (transport != "UDP" && transport != "udp") || priority > UINT32_MAX ||
       !port || port > 65535 || typ != "typ" || kind != "host")
     return std::nullopt;
-  const auto candidate_address = ParseDirectAddress(ip, false);
-  const auto pinned_address = ParseDirectAddress(address);
+  const auto candidate_address = ParseDirectAddress(ip, false, allow_loopback);
+  const auto pinned_address = ParseDirectAddress(address, true, allow_loopback);
   if (!candidate_address || !pinned_address ||
       ip.find('%') != std::string::npos ||
       candidate_address->is_v4() != pinned_address->is_v4())
@@ -77,7 +82,8 @@ inline std::optional<std::string> NormalizeDirectCandidate(
 inline bool PrepareDirectSdp(std::string& sdp, const std::string& address,
                              DirectCandidateOrigin origin,
                              std::string* ufrag = nullptr,
-                             std::set<std::string>* all_candidates = nullptr) {
+                             std::set<std::string>* all_candidates = nullptr,
+                             bool allow_loopback = false) {
   if (sdp.empty() || sdp.size() > 128 * 1024 ||
       sdp.find('\0') != std::string::npos)
     return false;
@@ -89,7 +95,8 @@ inline bool PrepareDirectSdp(std::string& sdp, const std::string& address,
     const bool has_cr = !line.empty() && line.back() == '\r';
     if (has_cr) line.pop_back();
     if (line.rfind("a=candidate:", 0) == 0) {
-      auto candidate = NormalizeDirectCandidate(line, address, origin);
+      auto candidate = NormalizeDirectCandidate(line, address, origin,
+                                                 allow_loopback);
       if (!candidate) return false;
       candidates.insert(*candidate);
       if (candidates.size() > 128) return false;

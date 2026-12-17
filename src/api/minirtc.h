@@ -698,6 +698,13 @@ typedef struct MiniRtcDirectOptions {
   /// Required. Receives errors with the context supplied below.
   void (*on_error)(MiniRtcDirectError error, void* context);
   void* context;
+  /// Optional fixed local UDP port for the direct ICE host candidate. Zero
+  /// keeps the existing automatic (or MINIRTC_DIRECT_UDP_PORT_RANGE) choice.
+  uint32_t local_udp_port;
+  /// Allow the direct ICE pair to use loopback addresses. CrossDesk enables
+  /// this only for its embedded Tailscale userspace relay, where both pinned
+  /// addresses are 127.0.0.1 and packets are carried by the tsnet bridge.
+  bool loopback_relay;
 } MiniRtcDirectOptions;
 
 // -----------------------------------------------------------------------------

@@ -29,7 +29,8 @@ int PeerConnection::InitDirect(PeerConnectionParams params,
       !ValidIdentity(options.remote_id) || !ValidIdentity(options.session_id) ||
       std::strcmp(options.local_id, options.remote_id) == 0 ||
       !options.local_address || !options.remote_address ||
-      !IsDirectAddressPair(options.local_address, options.remote_address))
+      !IsDirectAddressPair(options.local_address, options.remote_address,
+                           options.loopback_relay))
     return -1;
   direct_ = true;
   direct_offerer_ = options.offerer;
@@ -54,7 +55,9 @@ int PeerConnection::InitDirect(PeerConnectionParams params,
   connection_info_.disable_receiver_padding_probing =
       params.disable_receiver_padding_probing;
   connection_info_.direct_policy = {IcePolicy::HostOnly, options.local_address,
-                                    options.remote_address};
+                                    options.remote_address,
+                                    options.loopback_relay,
+                                    static_cast<uint16_t>(options.local_udp_port)};
   connection_info_.direct_error = [this](MiniRtcDirectError error) {
     ReportDirectError(error);
   };
@@ -151,7 +154,8 @@ int PeerConnection::ReceiveDirect(const char* message, size_t size) {
     if (!PrepareDirectSdp(msg.remote_sdp,
                           connection_info_.direct_policy.remote_address,
                           DirectCandidateOrigin::Remote, &remote_ufrag,
-                          &direct_candidates_) ||
+                          &direct_candidates_,
+                          connection_info_.direct_policy.loopback_relay) ||
         (!direct_remote_ufrag_.empty() && remote_ufrag != direct_remote_ufrag_))
       return fail();
     direct_remote_ufrag_ = std::move(remote_ufrag);
@@ -181,7 +185,8 @@ int PeerConnection::ReceiveDirect(const char* message, size_t size) {
       auto normalized = NormalizeDirectCandidate(
           j["candidate"].get<std::string>(),
           connection_info_.direct_policy.remote_address,
-          DirectCandidateOrigin::Remote);
+          DirectCandidateOrigin::Remote,
+          connection_info_.direct_policy.loopback_relay);
       if (!normalized) return fail();
       if (!direct_candidates_.insert(*normalized).second) return 0;
       if (direct_candidates_.size() > 128) return fail();
